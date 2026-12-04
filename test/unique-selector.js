@@ -579,6 +579,43 @@ describe( 'Unique Selector Tests', () =>
       expect( shadowRoot.querySelectorAll(value).length).to.equal(1)
       expect( shadowRoot.querySelectorAll(value)[0]).to.equal( inputs[0] );
     })
+
+    it( 'anchors with :host when a nested element\'s chain reaches the shadow root without becoming unique', () => {
+      /*
+      <div id="shadow-host">
+        # shadow-root (open)
+        <div>
+          <span></span>
+          <div><div><a>x</a></div></div>   <- `:nth-child(2) > div > a` also matches this
+        </div>
+        <div><div><a>y</a></div></div>     <- target
+      </div>
+      */
+      $( 'body' ).append( '<div id="shadow-host"></div>' );
+      const hostNode = $( '#shadow-host' ).get( 0 );
+      const shadowRoot = hostNode.attachShadow({ mode: "open" })
+      shadowRoot.innerHTML = '<div><span></span><div><div><a>x</a></div></div></div><div><div><a>y</a></div></div>'
+
+      const target = shadowRoot.querySelectorAll('a')[1]
+      const value = unique( target, { selectorTypes : ['tag', 'nth-child'] } );
+      expect( value ).to.equal( ':host > :nth-child(2) > div > a' );
+      expect( shadowRoot.querySelectorAll(value).length).to.equal(1)
+      expect( shadowRoot.querySelectorAll(value)[0]).to.equal( target );
+    })
+
+    it( 'anchors with :host when the unanchored selector is already cached as not unique', () => {
+      $( 'body' ).append( '<div id="shadow-host"></div>' );
+      const hostNode = $( '#shadow-host' ).get( 0 );
+      const shadowRoot = hostNode.attachShadow({ mode: "open" })
+      shadowRoot.innerHTML = '<button></button><div><button></button></div>'
+
+      const target = shadowRoot.querySelectorAll('button')[0]
+      const isUniqueCache = new Map([[':nth-child(1)', false]])
+      const value = unique( target, { selectorTypes : ['nth-child'], isUniqueCache } );
+      expect( value ).to.equal( ':host > :nth-child(1)' );
+      expect( shadowRoot.querySelectorAll(value)[0]).to.equal( target );
+      expect( isUniqueCache.get(':host > :nth-child(1)') ).to.equal( true );
+    })
   })
 
   it('should return null for element with no parent', () => {
