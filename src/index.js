@@ -251,6 +251,18 @@ function getUniqueSelector( element, selectorTypes, attributesToIgnore, filter )
   return '*';
 }
 
+function isUniqueWithCache( el, selector, isUniqueCache )
+{
+  let result = isUniqueCache ? isUniqueCache.get(selector) : undefined
+  if (result === undefined) {
+    result = isUnique(el, selector)
+    if (isUniqueCache) {
+      isUniqueCache.set(selector, result)
+    }
+  }
+  return result
+}
+
 /**
  * Generate unique CSS selector for given DOM element. Selector uniqueness is determined based on the given element's root node.
  * Elements rendered within Shadow DOM will derive a selector that is unique within the associated ShadowRoot context.
@@ -332,25 +344,14 @@ export default function unique( el, options={} ) {
 
     allSelectors.unshift(selector)
     let maybeUniqueSelector = allSelectors.join(' > ')
-    let isUniqueSelector = isUniqueCache ? isUniqueCache.get(maybeUniqueSelector) : undefined
-    if (isUniqueSelector === undefined) {
-      isUniqueSelector = isUnique(el, maybeUniqueSelector)
-      if (isUniqueCache) {
-        isUniqueCache.set(maybeUniqueSelector, isUniqueSelector)
-      }
+    let isUniqueSelector = isUniqueWithCache(el, maybeUniqueSelector, isUniqueCache)
 
-      // If the selector is not unique but we detect we've reached a ShadowRoot attempt
-      // to prefix the selector with `:host >` to anchor against the root. This helps
-      // address the possibility of a unique path segment not existing before reaching
-      // the root.
-      if (!isUniqueSelector && el.parentNode && isShadowRoot(el.parentNode)) {
-        maybeUniqueSelector = `:host > ${maybeUniqueSelector}`
-        isUniqueSelector = isUnique(el, maybeUniqueSelector)
-
-        if (isUniqueCache) {
-          isUniqueCache.set(maybeUniqueSelector, isUniqueSelector)
-        }
-      }
+    // Once the chain reaches a ShadowRoot's top-level child it can't grow any further,
+    // yet it isn't anchored, so it may still match deeper descendants. Prefix it with
+    // `:host >` to anchor it against the root.
+    if (!isUniqueSelector && currentElement.parentNode && isShadowRoot(currentElement.parentNode)) {
+      maybeUniqueSelector = `:host > ${maybeUniqueSelector}`
+      isUniqueSelector = isUniqueWithCache(el, maybeUniqueSelector, isUniqueCache)
     }
 
     if (isUniqueSelector) {
